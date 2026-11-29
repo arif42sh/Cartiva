@@ -16,7 +16,62 @@ class OrderController extends Controller
 {
     public function checkout(Request $request)
     {
+        $user = Auth::user();
+        $fromCart = $request->boolean('from_cart');
+        $cartCheckoutItems = [];
+
+        if ($fromCart && $request->filled('items')) {
+            $rawItems = json_decode($request->input('items'), true);
+            if (is_array($rawItems)) {
+                foreach ($rawItems as $rawItem) {
+                    $pid = $rawItem['id'] ?? null;
+                    $qty = max(1, (int) ($rawItem['quantity'] ?? 1));
+                    if (!$pid) {
+                        continue;
+                    }
+                    $prod = Product::where('is_active', true)->find($pid);
+                    if (!$prod || $prod->stock <= 0 || ($user && $user->id === $prod->seller_id)) {
+                        continue;
+                    }
+                    $qty = min($qty, $prod->stock);
+                    $uPrice = $prod->getSoloUnitPrice($qty);
+                    $cartCheckoutItems[] = [
+                        'product' => $prod,
+                        'quantity' => $qty,
+                        'unit_price' => $uPrice,
+                        'subtotal' => $uPrice * $qty,
+                    ];
+                }
+            }
+
+            if (empty($cartCheckoutItems)) {
+                return redirect()->route('cart.index')
+                    ->with('error', 'কার্টে কোনো বৈধ বা স্টকে থাকা পণ্য পাওয়া যায়নি।');
+            }
+
+            $subtotal = array_sum(array_column($cartCheckoutItems, 'subtotal'));
+            $shipping = 0.00;
+            $total = $subtotal + $shipping;
+            $quantity = array_sum(array_column($cartCheckoutItems, 'quantity'));
+            $product = $cartCheckoutItems[0]['product'];
+            $unitPrice = $cartCheckoutItems[0]['unit_price'];
+            $orderType = 'single';
+            $action = 'cart_checkout';
+            $session = null;
+
+            return view('orders.checkout', compact(
+                'product', 'orderType', 'action', 'session', 'unitPrice',
+                'quantity', 'subtotal', 'shipping', 'total', 'user',
+                'fromCart', 'cartCheckoutItems'
+            ));
+        }
+
         $productId = $request->input('product_id');
+        if (!$productId) {
+            return redirect()->route('cart.index')
+                ->with('info', 'চেকআউট করতে অনুগ্রহ করে কার্ট বা প্রোডাক্ট পেজ থেকে পণ্য নির্বাচন করুন।');
+        }
+
         $product = Product::findOrFail($productId);
 
         // Global Anti-Fraud Rule: Sellers cannot checkout their own listed inventory
@@ -66,13 +121,88 @@ class OrderController extends Controller
         $shipping = 0.00; // Free shipping promo
         $total = $subtotal + $shipping;
 
-        $user = Auth::user();
-
-        return view('orders.checkout', compact('product', 'orderType', 'action', 'session', 'unitPrice', 'quantity', 'subtotal', 'shipping', 'total', 'user'));
+        return view('orders.checkout', compact('product', 'orderType', 'action', 'session', 'unitPrice', 'quantity', 'subtotal', 'shipping', 'total', 'user', 'fromCart', 'cartCheckoutItems'));
     }
 
     public function processCheckout(Request $request)
     {
+        $user = Auth::user();
+
+        if ($request->boolean('from_cart') && $request->filled('cart_items')) {
+            $request->validate([
+                'cart_items' => 'required|string',
+                'shipping_name' => 'required|string|max:255',
+                'shipping_phone' => 'required|string|max:20',
+                'shipping_address' => 'required|string|max:500',
+                'payment_method' => 'required|string',
+            ]);
+
+            $rawItems = json_decode($request->input('cart_items'), true);
+            if (!is_array($rawItems) || empty($rawItems)) {
+                return redirect()->route('cart.index')->with('error', 'কার্টে কোনো বৈধ পণ্য পাওয়া যায়নি।');
+            }
+
+            $order = DB::transaction(function () use ($request, $user, $rawItems) {
+                $lineItems = [];
+                $grandTotal = 0;
+
+                foreach ($rawItems as $rawItem) {
+                    $pid = $rawItem['id'] ?? null;
+                    $qty = max(1, (int) ($rawItem['quantity'] ?? 1));
+                    $prod = Product::lockForUpdate()->findOrFail($pid);
+
+                    if ($user->id === $prod->seller_id) {
+                        throw new \Exception("⚠️ আপনি {$prod->title} পণ্যের সেলার। নিজের পণ্য ক্রয় করতে পারবেন না।");
+                    }
+                    if ($prod->stock < $qty) {
+                        throw new \Exception("দুঃখিত, {$prod->title} পণ্যের মাত্র {$prod->stock}টি স্টকে রয়েছে।");
+                    }
+
+                    $uPrice = $prod->getSoloUnitPrice($qty);
+                    $lineTotal = $uPrice * $qty;
+                    $grandTotal += $lineTotal;
+                    $lineItems[] = [
+                        'product' => $prod,
+                        'quantity' => $qty,
+                        'unit_price' => $uPrice,
+                        'subtotal' => $lineTotal,
+                    ];
+                }
+
+                $order = Order::create([
+                    'user_id' => $user->id,
+                    'order_number' => 'ORD-' . strtoupper(Str::random(8)),
+                    'order_type' => 'single',
+                    'group_buy_session_id' => null,
+                    'total_amount' => $grandTotal,
+                    'payment_method' => $request->payment_method,
+                    'payment_status' => 'paid',
+                    'order_status' => 'processing',
+                    'shipping_name' => $request->shipping_name,
+                    'shipping_phone' => $request->shipping_phone,
+                    'shipping_address' => $request->shipping_address,
+                    'order_notes' => $request->order_notes,
+                ]);
+
+                foreach ($lineItems as $item) {
+                    OrderItem::create([
+                        'order_id' => $order->id,
+                        'product_id' => $item['product']->id,
+                        'quantity' => $item['quantity'],
+                        'unit_price' => $item['unit_price'],
+                        'subtotal' => $item['subtotal'],
+                    ]);
+                    $item['product']->decrement('stock', $item['quantity']);
+                    $item['product']->increment('sales_count', $item['quantity']);
+                }
+
+                return $order;
+            });
+
+            return redirect()->route('orders.show', $order)
+                ->with('success', 'আপনার কার্টের সকল পণ্যের অর্ডার সফলভাবে সম্পন্ন হয়েছে!')
+                ->with('clear_cart', true);
+        }
         $request->validate([
             'product_id' => 'required|exists:products,id',
             'order_type' => 'required|in:single,group_buy',

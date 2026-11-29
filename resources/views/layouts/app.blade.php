@@ -105,6 +105,9 @@
     window.addToCart = function(item, qty = 1) {
         window.CartivaCart.addItem(item, qty);
     };
+    @if(session('clear_cart'))
+        window.CartivaCart.saveCart([]);
+    @endif
     </script>
     @stack('styles')
 </head>
@@ -1241,11 +1244,11 @@
                     <p class="font-medium text-slate-400">&copy; {{ date('Y') }} Cartiva Group Commerce Inc. All Rights Reserved.</p>
                 </div>
                 <div class="flex items-center space-x-3 font-medium text-slate-400">
-                    <a href="#" class="hover:text-white transition-colors">Privacy</a>
+                    <a href="{{ route('home') }}#how-it-works" class="hover:text-white transition-colors">Privacy</a>
                     <span>•</span>
-                    <a href="#" class="hover:text-white transition-colors">Terms</a>
+                    <a href="{{ route('home') }}#how-it-works" class="hover:text-white transition-colors">Terms</a>
                     <span>•</span>
-                    <a href="#" class="hover:text-white transition-colors">Security</a>
+                    <a href="{{ route('orders.track') }}" class="hover:text-white transition-colors">Security</a>
                     <span>•</span>
                     
                     <button onclick="window.scrollTo({top: 0, behavior: 'smooth'})" 

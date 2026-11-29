@@ -123,7 +123,10 @@ class GroupBuyController extends Controller
 
     public function dismiss(GroupBuySession $session)
     {
-        if (!Auth::check() || Auth::id() !== $session->leader_user_id) {
+        $isLeader = Auth::check() && Auth::id() === $session->leader_user_id;
+        $isSeller = Auth::check() && $session->product && Auth::id() === $session->product->seller_id;
+
+        if (!$isLeader && !$isSeller) {
             abort(403, 'অননুমোদিত অনুরোধ।');
         }
 

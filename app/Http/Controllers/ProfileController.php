@@ -64,21 +64,32 @@ class ProfileController extends Controller
             'avatar.max' => 'Avatar cannot exceed 4MB.',
         ]);
 
-        // Handle Avatar File Upload
+        // Handle Avatar File Upload (with Serverless Read-Only Base64 fallback)
         if ($request->hasFile('avatar')) {
-            // Delete previous avatar file if stored locally
-            if ($user->avatar && str_starts_with($user->avatar, '/storage/avatars/')) {
-                $oldPath = str_replace('/storage/', '', $user->avatar);
-                Storage::disk('public')->delete($oldPath);
+            try {
+                if ($user->avatar && str_starts_with($user->avatar, '/storage/avatars/')) {
+                    $oldPath = str_replace('/storage/', '', $user->avatar);
+                    Storage::disk('public')->delete($oldPath);
+                }
+                $path = $request->file('avatar')->store('avatars', 'public');
+                $user->avatar = '/storage/' . $path;
+            } catch (\Throwable $e) {
+                try {
+                    $file = $request->file('avatar');
+                    $mime = $file->getClientMimeType() ?: 'image/jpeg';
+                    $data = base64_encode(file_get_contents($file->getRealPath()));
+                    $user->avatar = "data:{$mime};base64,{$data}";
+                } catch (\Throwable $ex) {
+                    // Retain existing avatar if both fail
+                }
             }
-
-            $path = $request->file('avatar')->store('avatars', 'public');
-            $user->avatar = '/storage/' . $path;
         } elseif ($request->boolean('remove_avatar')) {
-            if ($user->avatar && str_starts_with($user->avatar, '/storage/avatars/')) {
-                $oldPath = str_replace('/storage/', '', $user->avatar);
-                Storage::disk('public')->delete($oldPath);
-            }
+            try {
+                if ($user->avatar && str_starts_with($user->avatar, '/storage/avatars/')) {
+                    $oldPath = str_replace('/storage/', '', $user->avatar);
+                    Storage::disk('public')->delete($oldPath);
+                }
+            } catch (\Throwable $e) {}
             $user->avatar = null;
         }
 

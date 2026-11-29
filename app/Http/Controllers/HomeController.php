@@ -735,9 +735,13 @@ class HomeController extends Controller
                 $catSlug = $product->category->slug ?? 'gadgets';
 
                 $remainingSecs = max(1800, (2 * 3600) + (($product->id * 437) % 10800));
-                $roomCode = 'GRP-' . strtoupper(substr(str_replace('-', '', $product->slug), 0, 6));
-                $joinedCount = ($product->id % 2 === 0) ? 2 : 1;
-                $requiredCount = ($product->id % 2 === 0) ? 3 : 2;
+                $activePool = $product->activeGroupSessions->first();
+                if (!$activePool && $product->stock > 0) {
+                    $activePool = GroupBuySession::autoSpawnNextPool($product);
+                }
+                $roomCode = $activePool ? $activePool->group_code : ('GRP-' . strtoupper(substr(str_replace('-', '', $product->slug), 0, 6)));
+                $joinedCount = $activePool ? (int) $activePool->current_members : (($product->id % 2 === 0) ? 2 : 1);
+                $requiredCount = $activePool ? (int) $activePool->required_members : (($product->id % 2 === 0) ? 3 : 2);
 
                 $enrichedDeals[] = [
                     'id' => $product->id,
