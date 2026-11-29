@@ -164,8 +164,8 @@
                 alert('Your cart is empty. Add products to proceed.');
                 return;
             }
-            const first = this.cartItems[0];
-            window.location.href = '{{ route('checkout') }}?product_id=' + first.id + '&quantity=' + (first.quantity || 1) + '&type=single';
+            const payload = this.cartItems.map(i => ({ id: i.id, quantity: i.quantity || 1 }));
+            window.location.href = '{{ route('checkout') }}?from_cart=1&items=' + encodeURIComponent(JSON.stringify(payload));
         }
      }">
 

@@ -71,7 +71,9 @@
                 $step4 = false;
                 $step5 = false;
 
-                if ($isGroup) {
+                if ($status === 'cancelled') {
+                    $step2 = false;
+                } elseif ($isGroup) {
                     if ($status === 'pending_group') {
                         $step2 = 'active'; // In progress
                     } else {
@@ -185,7 +187,9 @@
                                     {{ $isGroup ? 'Team Pool Filled' : 'Order Verified' }}
                                 </h4>
                                 <p class="text-[11px] text-slate-500">
-                                    @if($isGroup)
+                                    @if($status === 'cancelled')
+                                        Cancelled & Refunded
+                                    @elseif($isGroup)
                                         @if($session && $session->isCompleted())
                                             Quota 100% Unlocked
                                         @elseif($session)

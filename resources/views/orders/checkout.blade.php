@@ -18,12 +18,17 @@
 
     <form action="{{ route('checkout.process') }}" method="POST">
         @csrf
-        <input type="hidden" name="product_id" value="{{ $product->id }}">
-        <input type="hidden" name="order_type" value="{{ $orderType }}">
-        <input type="hidden" name="action" value="{{ $action }}">
-        <input type="hidden" name="quantity" value="{{ $quantity }}">
-        @if($session)
-            <input type="hidden" name="session_id" value="{{ $session->id }}">
+        @if(!empty($fromCart) && !empty($cartCheckoutItems))
+            <input type="hidden" name="from_cart" value="1">
+            <input type="hidden" name="cart_items" value="{{ json_encode(collect($cartCheckoutItems)->map(fn($i) => ['id' => $i['product']->id, 'quantity' => $i['quantity']])->values()) }}">
+        @else
+            <input type="hidden" name="product_id" value="{{ $product->id }}">
+            <input type="hidden" name="order_type" value="{{ $orderType }}">
+            <input type="hidden" name="action" value="{{ $action }}">
+            <input type="hidden" name="quantity" value="{{ $quantity }}">
+            @if($session)
+                <input type="hidden" name="session_id" value="{{ $session->id }}">
+            @endif
         @endif
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -125,25 +130,43 @@
                 <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-6">
                     <h2 class="text-base font-bold text-slate-900">Order Summary</h2>
 
-                    <!-- Product Item -->
-                    <div class="flex space-x-4 pb-6 border-b border-slate-100">
-                        <img src="{{ $product->image_url }}" alt="{{ $product->title }}" class="w-20 h-20 rounded-xl object-cover bg-slate-100 flex-shrink-0">
-                        <div class="flex-1 min-w-0 space-y-1">
-                            <h3 class="text-xs font-bold text-slate-900 line-clamp-2 leading-snug">{{ $product->title }}</h3>
-                            <div class="flex items-center space-x-2 text-[11px]">
-                                <span class="text-slate-700 font-bold bg-slate-100 px-2 py-0.5 rounded">Qty: {{ $quantity }}</span>
-                                <span class="text-slate-400">@ ৳{{ number_format($unitPrice) }}</span>
-                            </div>
-                            <div class="mt-1">
-                                @if($orderType === 'group_buy')
-                                    <span class="text-xs font-extrabold text-[#53a318]">৳{{ number_format($unitPrice) }} / unit</span>
-                                    <span class="text-[11px] text-slate-400 line-through ml-1">৳{{ number_format($product->single_price) }}</span>
-                                @else
-                                    <span class="text-xs font-bold text-slate-800">৳{{ number_format($unitPrice) }} / unit</span>
-                                @endif
+                    <!-- Product Item(s) -->
+                    @if(!empty($fromCart) && !empty($cartCheckoutItems))
+                        <div class="space-y-3 pb-5 border-b border-slate-100 max-h-72 overflow-y-auto pr-1">
+                            @foreach($cartCheckoutItems as $cItem)
+                                @php $cProd = $cItem['product']; @endphp
+                                <div class="flex space-x-3 items-center">
+                                    <img src="{{ $cProd->image_url }}" alt="{{ $cProd->title }}" class="w-14 h-14 rounded-xl object-cover bg-slate-100 shrink-0">
+                                    <div class="flex-1 min-w-0">
+                                        <h3 class="text-xs font-bold text-slate-900 line-clamp-1">{{ $cProd->title }}</h3>
+                                        <div class="flex items-center justify-between text-[11px] mt-1">
+                                            <span class="text-slate-600 font-semibold">Qty: {{ $cItem['quantity'] }} &times; ৳{{ number_format($cItem['unit_price']) }}</span>
+                                            <span class="font-bold text-slate-900">৳{{ number_format($cItem['subtotal']) }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <div class="flex space-x-4 pb-6 border-b border-slate-100">
+                            <img src="{{ $product->image_url }}" alt="{{ $product->title }}" class="w-20 h-20 rounded-xl object-cover bg-slate-100 flex-shrink-0">
+                            <div class="flex-1 min-w-0 space-y-1">
+                                <h3 class="text-xs font-bold text-slate-900 line-clamp-2 leading-snug">{{ $product->title }}</h3>
+                                <div class="flex items-center space-x-2 text-[11px]">
+                                    <span class="text-slate-700 font-bold bg-slate-100 px-2 py-0.5 rounded">Qty: {{ $quantity }}</span>
+                                    <span class="text-slate-400">@ ৳{{ number_format($unitPrice) }}</span>
+                                </div>
+                                <div class="mt-1">
+                                    @if($orderType === 'group_buy')
+                                        <span class="text-xs font-extrabold text-[#53a318]">৳{{ number_format($unitPrice) }} / unit</span>
+                                        <span class="text-[11px] text-slate-400 line-through ml-1">৳{{ number_format($product->single_price) }}</span>
+                                    @else
+                                        <span class="text-xs font-bold text-slate-800">৳{{ number_format($unitPrice) }} / unit</span>
+                                    @endif
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    @endif
 
                     <!-- Price Calculations -->
                     <div class="space-y-2.5 text-xs text-slate-600">
