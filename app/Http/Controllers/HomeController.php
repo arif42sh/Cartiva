@@ -151,7 +151,7 @@ class HomeController extends Controller
             'today_saved_bdt' => 64200,
         ];
 
-        return view('index', compact(
+        return view('home.index', compact(
             'spotlightGroup',
             'urgentGroups',
             'categories', 
@@ -480,7 +480,7 @@ class HomeController extends Controller
 
         $hotGroups = $query->paginate(15)->withQueryString();
 
-        return view('hot-deals', compact(
+        return view('hot-deals.index', compact(
             'hotGroups', 
             'categories', 
             'filter', 
