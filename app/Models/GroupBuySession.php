@@ -248,7 +248,36 @@ class GroupBuySession extends Model
                         }
                     }
                 }
+
+                // Auto-open next pool for this product if still active & in stock
+                if ($session->product) {
+                    self::autoSpawnNextPool($session->product);
+                }
             }
+        }
+    }
+
+    /**
+     * Ensure active, in-stock products have at least one active group-buy pool
+     * so storefronts and Hot Deals never appear empty when previous pools expire.
+     */
+    public static function ensureActivePools(): void
+    {
+        self::checkAndExpireSessions();
+
+        $activeProductIdsWithPools = self::where('status', 'active')
+            ->where('expires_at', '>', now())
+            ->whereColumn('current_members', '<', 'required_members')
+            ->pluck('product_id')
+            ->unique();
+
+        $productsNeedingPool = Product::where('is_active', true)
+            ->where('stock', '>', 0)
+            ->whereNotIn('id', $activeProductIdsWithPools)
+            ->get();
+
+        foreach ($productsNeedingPool as $product) {
+            self::autoSpawnNextPool($product);
         }
     }
 }

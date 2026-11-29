@@ -12,6 +12,8 @@ class HomeController extends Controller
 {
     public function index(Request $request)
     {
+        GroupBuySession::ensureActivePools();
+
         // If search looks like a group code (e.g. GRP-...) or order code (ORD-...), check and redirect
         if ($request->filled('q')) {
             $searchQuery = trim($request->input('q'));
@@ -376,11 +378,14 @@ class HomeController extends Controller
 
     public function hotDeals(Request $request)
     {
+        GroupBuySession::ensureActivePools();
+
         $categories = Category::withCount(['products' => function ($q) {
             $q->where('is_active', true);
         }])->get();
 
         $query = GroupBuySession::with(['product.category', 'leader', 'members.user'])
+            ->whereHas('product', fn($q) => $q->where('is_active', true)->where('stock', '>', 0))
             ->where('status', 'active')
             ->where('expires_at', '>', now())
             ->whereColumn('current_members', '<', 'required_members');
@@ -493,11 +498,14 @@ class HomeController extends Controller
      */
     public function groupPools(Request $request)
     {
+        GroupBuySession::ensureActivePools();
+
         $categories = Category::withCount(['products' => function ($q) {
             $q->where('is_active', true);
         }])->get();
 
         $query = GroupBuySession::with(['product.category', 'leader', 'members.user'])
+            ->whereHas('product', fn($q) => $q->where('is_active', true)->where('stock', '>', 0))
             ->where('status', 'active')
             ->where('expires_at', '>', now())
             ->whereColumn('current_members', '<', 'required_members');
